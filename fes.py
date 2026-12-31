@@ -134,8 +134,13 @@ def main():
     te = lambda z, x, y: os.path.exists(f'{OUT}/{z}/{x}/{y}.webp'); K = {f'{x}/{y}': sum((1 << (j * 2 + i)) * all(te(13, x * 8 + i * 4 + a, y * 8 + j * 4 + b) for a in range(4) for b in range(4)) for j in (0, 1) for i in (0, 1)) for x, y in Q if te(10, x, y)}
     if len(K) < .8 * len(Q): raise SystemExit(f'nomes {len(K)} quadres de {len(Q)}: no es publica')
     xs, ys = [k[0] for k in Q], [k[1] for k in Q]; n = sum(len(f) for _, _, f in os.walk(OUT))
-    json.dump({'v': int(time.time()), 'z': [10, 13], 'bb': [round(v, 4) for v in (lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10))], 't': E[0]['t'][:10], 'n': n, 'neu': 1, 'np': NP, 'k': K}, open(f'{OUT}/estat.json', 'w'), separators=(',', ':'))
-    json.dump({'vers': VERS, 'vistes': [e['id'] for e in E], 'q': {f'{x}/{y}': v for (x, y), v in Q.items()}}, open(MEMO, 'w'), separators=(',', ':')); diu('fet', len(K), 'quadres,', n, 'trossos,', round(pes_() / 1e6), 'MB')
+    # de quan és cada quadre: l'app només torna a baixar els que han canviat
+    ara = int(time.time()); TQ = {f'{b[1] >> b[0] - 10}/{b[2] >> b[0] - 10}' for b in F}; vk = M.get('kv', {}); KV = {k: ara if k in TQ or k not in vk else vk[k] for k in K}; ZB = {}
+    for nom, (bb, *_) in ZONES.items():
+        L = [f'{OUT}/{z}/{x_}/{y_}.webp' for x, y in Q if f'{x}/{y}' in K and bb[0] - .4 < lon(x + .5, 10) < bb[2] + .4 and bb[1] - .4 < lat(y + .5, 10) < bb[3] + .4 for z in range(10, 14) for x_ in range(x << z - 10, x + 1 << z - 10) for y_ in range(y << z - 10, y + 1 << z - 10)]; L = [os.path.getsize(p) for p in L if os.path.exists(p)]
+        if L: ZB[nom] = [sum(L), len(L)]
+    json.dump({'v': ara, 'z': [10, 13], 'bb': [round(v, 4) for v in (lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10))], 't': E[0]['t'][:10], 'n': n, 'neu': 1, 'np': NP, 'zb': ZB, 'k': K, 'kv': KV}, open(f'{OUT}/estat.json', 'w'), separators=(',', ':'))
+    json.dump({'vers': VERS, 'kv': KV, 'vistes': [e['id'] for e in E], 'q': {f'{x}/{y}': v for (x, y), v in Q.items()}}, open(MEMO, 'w'), separators=(',', ':')); diu('fet', len(K), 'quadres,', n, 'trossos,', round(pes_() / 1e6), 'MB')
 pes_ = lambda: sum(os.path.getsize(os.path.join(r, f)) for r, _, F in os.walk(OUT) for f in F)
 def tria(Q):
     """GitHub Pages admet 1 GB: si cal, marxa el màxim detall dels llocs més baixos dels Alps"""
