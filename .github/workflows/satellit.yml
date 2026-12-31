@@ -1,0 +1,65 @@
+name: Satèl·lit
+on:
+  schedule:   # hores UTC. Les imatges del matí arriben durant la tarda
+    - cron: '37 16 * * *'
+    - cron: '17 21 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['fes.py', '.github/workflows/satellit.yml']
+permissions:
+  contents: write   # per apuntar cada foto a historial.csv
+  pages: write
+  id-token: write
+concurrency:
+  group: satellit
+jobs:
+  fes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install -q rasterio==1.5.2 numpy==2.5.3 scipy==1.18.1 pillow==13.0.0
+      # la foto d'ahir: només es refan els llocs amb una imatge nova
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            site
+            memo.json
+          key: foto-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: foto-
+      - id: fes
+        env:
+          OUT: site
+          FILS: 6
+        run: |
+          python fes.py
+          [ -f site.igual ] || echo "feta=si" >> "$GITHUB_OUTPUT"
+          # també es publica si la d'abans no va arribar a sortir
+          curl -sf https://daniroes.github.io/rutes-i-cims-satellit/estat.json | cmp -s - site/estat.json || echo "nou=si" >> "$GITHUB_OUTPUT"
+      - if: steps.fes.outputs.feta == 'si'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            site
+            memo.json
+          key: foto-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: steps.fes.outputs.nou == 'si'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+          retention-days: 1
+      - if: steps.fes.outputs.nou == 'si'
+        uses: actions/deploy-pages@v5
+      # un registre de cada foto publicada: dia, imatge més nova i trossos
+      - if: steps.fes.outputs.nou == 'si'
+        run: |
+          [ -f historial.csv ] || echo "publicada,imatge_mes_nova,trossos" > historial.csv
+          python -c "import json,time; e=json.load(open('site/estat.json')); print(time.strftime('%Y-%m-%d %H:%M', time.gmtime(e['v'])), e['t'], e['n'], sep=',')" >> historial.csv
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add historial.csv; git commit -q -m "Foto del $(date -u +%F)"; git pull -q --rebase; git push -q
