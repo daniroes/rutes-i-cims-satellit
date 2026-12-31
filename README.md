@@ -1,1 +1,12 @@
-# rutes-i-cims-satellit
+# Satèl·lit recent: Pirineu, Catalunya i Alps
+
+L'última foto sense núvols de cada racó, muntada cada dia per a [Rutes i cims](https://github.com/daniroes/rutes-i-cims).
+
+- Trossos de 512 px, zooms 10 a 13. Als Alps, el zoom 13 només hi és per sobre dels 1.500 m.
+- `fes.py` tria, lloc a lloc, la imatge clara més nova dels últims 40 dies. Les dates van dins de cada tros (XMP).
+- `n/`: on hi ha neu, a uns 26 m, amb el dia de cada píxel (canal vermell: 1 sense neu, 2 neu; verd: posició a la llista de dies de l'XMP).
+- `n/<zona>.bin`: tota la neu d'una zona en un sol fitxer, per a l'app sense connexió.
+- GitHub Actions mira dos cops al dia si hi ha imatges noves, refà només els llocs que canvien i ho publica a GitHub Pages.
+- `historial.csv`: cada foto publicada.
+
+Conté dades Copernicus Sentinel modificades. Imatges de [Earth Search](https://earth-search.aws.element84.com/v1) (Element 84) i AWS Open Data. Altituds: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).

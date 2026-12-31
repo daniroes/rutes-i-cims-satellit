@@ -8,7 +8,7 @@ from rasterio.warp import transform as wt
 from rasterio.transform import from_origin
 from scipy.ndimage import uniform_filter, map_coordinates, distance_transform_edt
 from PIL import Image
-OUT = os.environ.get('OUT', 'site'); MEMO = os.environ.get('MEMO', 'memo.json'); S = 512; DIES = int(os.environ.get('DIES', 40)); FILS = int(os.environ.get('FILS', 4)); VERS = 2; TOPALL = 930e6
+OUT = os.environ.get('OUT', 'site'); MEMO = os.environ.get('MEMO', 'memo.json'); S = 512; DIES = int(os.environ.get('DIES', 40)); FILS = int(os.environ.get('FILS', 4)); VERS = 3; TOPALL = 930e6
 # nom: [oest, sud, est, nord], altitud mínima perquè un quadre hi sigui, altitud a partir de la qual hi ha el màxim detall (z13)
 ZONES = {'pirineu-catalunya': ([-1.75, 40.5, 3.3, 43.25], 2, -99), 'alps': ([5.2, 43.6, 16.4, 48.2], 700, 1500)}
 NOMES = [float(x) for x in os.environ['NOMES'].split(',')] if os.environ.get('NOMES') else None   # només una part (proves)
@@ -130,11 +130,11 @@ def main():
         for k, d in enumerate(ex.map(bloc, F)):
             DT.update(d)
             if k % 25 == 24: diu(k + 1, 'blocs de', len(F))
-    zooms(DT); tria(Q)
+    zooms(DT); NP = lots(Q); tria(Q)
     te = lambda z, x, y: os.path.exists(f'{OUT}/{z}/{x}/{y}.webp'); K = {f'{x}/{y}': sum((1 << (j * 2 + i)) * all(te(13, x * 8 + i * 4 + a, y * 8 + j * 4 + b) for a in range(4) for b in range(4)) for j in (0, 1) for i in (0, 1)) for x, y in Q if te(10, x, y)}
     if len(K) < .8 * len(Q): raise SystemExit(f'nomes {len(K)} quadres de {len(Q)}: no es publica')
     xs, ys = [k[0] for k in Q], [k[1] for k in Q]; n = sum(len(f) for _, _, f in os.walk(OUT))
-    json.dump({'v': int(time.time()), 'z': [10, 13], 'bb': [round(v, 4) for v in (lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10))], 't': E[0]['t'][:10], 'n': n, 'k': K}, open(f'{OUT}/estat.json', 'w'), separators=(',', ':'))
+    json.dump({'v': int(time.time()), 'z': [10, 13], 'bb': [round(v, 4) for v in (lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10))], 't': E[0]['t'][:10], 'n': n, 'neu': 1, 'np': NP, 'k': K}, open(f'{OUT}/estat.json', 'w'), separators=(',', ':'))
     json.dump({'vers': VERS, 'vistes': [e['id'] for e in E], 'q': {f'{x}/{y}': v for (x, y), v in Q.items()}}, open(MEMO, 'w'), separators=(',', ':')); diu('fet', len(K), 'quadres,', n, 'trossos,', round(pes_() / 1e6), 'MB')
 pes_ = lambda: sum(os.path.getsize(os.path.join(r, f)) for r, _, F in os.walk(OUT) for f in F)
 def tria(Q):
@@ -144,10 +144,21 @@ def tria(Q):
         if m < TOPALL: break
         for f in (f'{OUT}/13/{bx + i}/{by + j}.webp' for i in range(4) for j in range(4)):
             if os.path.exists(f): m -= os.path.getsize(f); os.remove(f)
+def lots(Q):
+    """la neu de tota una zona en un sol fitxer, per tenir-la sense connexió: llargada de l'índex (4 bytes), índex {"x/y": [inici, llargada]} i els trossos, un darrere l'altre"""
+    R = {}
+    for nom, (bb, *_) in ZONES.items():
+        L = sorted({(x * 2 + i, y * 2 + j) for x, y in Q for i in (0, 1) for j in (0, 1) if bb[0] - .4 < lon(x + .5, 10) < bb[2] + .4 and bb[1] - .4 < lat(y + .5, 10) < bb[3] + .4}); I, D_, o = {}, [], 0
+        for x, y in L:
+            p = f'{OUT}/n/{x}/{y}.webp'
+            if os.path.exists(p): b = open(p, 'rb').read(); I[f'{x}/{y}'] = [o, len(b)]; o += len(b); D_.append(b)
+        if not I: continue
+        t = json.dumps(I, separators=(',', ':')).encode(); open(f'{OUT}/n/{nom}.bin', 'wb').write(len(t).to_bytes(4, 'little') + t + b''.join(D_)); R[nom] = 4 + len(t) + o
+    return R
 def desa(z, x, y, im, H, q): os.makedirs(f'{OUT}/{z}/{x}', exist_ok=True); im.save(f'{OUT}/{z}/{x}/{y}.webp', quality=q, method=4, xmp=json.dumps(H, separators=(',', ':')).encode())
 def bloc(b):
     """un bloc de trossos: per a cada píxel, la imatge clara més nova"""
-    G = 4; N = G * S; z0, bx, by, fi = b; n = 2 ** z0; es = 1 if z0 == 13 else 2; D_ = {}; im = np.zeros((N, N, 3), np.float32); A = np.zeros((N, N), np.float32); q = np.arange(0, N + 1, 64); lo = (bx + q / S) / n * 360 - 180; la = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (by + q / S) / n)))); LO, LA = np.meshgrid(lo, la); PO = {}; di = np.zeros((N, N), np.uint8); dies = []
+    G = 4; N = G * S; z0, bx, by, fi = b; n = 2 ** z0; es = 1 if z0 == 13 else 2; D_ = {}; im = np.zeros((N, N, 3), np.float32); A = np.zeros((N, N), np.float32); q = np.arange(0, N + 1, 64); lo = (bx + q / S) / n * 360 - 180; la = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (by + q / S) / n)))); LO, LA = np.meshgrid(lo, la); PO = {}; di = np.zeros((N, N), np.uint8); dies = []; r_ = 4 if z0 == 13 else 2; nv = np.zeros((N // r_, N // r_, 3), np.uint8)   # neu a uns 26 m: classe i dia
     def pos(ep):
         if ep not in PO:
             u, v = wt('EPSG:4326', f'EPSG:{ep}', LO.ravel(), LA.ravel()); g = (np.arange(N) + .5) / 64; gy, gx = np.meshgrid(g, g, indexing='ij'); PO[ep] = [map_coordinates(np.reshape(a, LO.shape), [gy, gx], order=1).astype(np.float64) for a in (u, v)]
@@ -183,6 +194,12 @@ def bloc(b):
                     d = pre + e['t'][:10]
                     if d not in dies: dies.append(d)
                     di.reshape(-1)[kk[w]] = dies.index(d) + 1
+                # on hi ha neu: el verd hi rebota i l'infraroig no (NDSI > 0,4). Sota un núvol no se sap
+                w = (kk // N % r_ == r_ // 2) & (kk % N % r_ == r_ // 2) & ~tap
+                if w.any():
+                    kn = kk[w]; ii = np.flatnonzero(g > .5)[w]; ax, ay = wa[ii] * es / 2 / es, wc[ii] * es / 2 / es; i1, j1 = int(ax.min()) - 1, int(ay.min()) - 1; sw = banda(e['a']['swir16'], None if es == 1 else 0, Window(i1, j1, int(ax.max()) + 2 - i1, int(ay.max()) + 2 - j1)).astype(np.int32)
+                    v = B[1][np.clip((wc[ii] - j0).astype(int), 0, B[1].shape[0] - 1), np.clip((wa[ii] - i0).astype(int), 0, B[1].shape[1] - 1)].astype(np.int32); q = sw[(ay - j1).astype(int), (ax - i1).astype(int)]; b_ = (v > 0) & (q > 0); y_, x_ = kn // N // r_, kn % N // r_
+                    nv[y_[b_], x_[b_], 0] = np.where((v - q > .4 * (v + q)) & (v > 350) & (q < 1600), 2, 1)[b_]; nv[y_[b_], x_[b_], 1] = dies.index(e['t'][:10]) + 1
     fet = A > .3; im = np.clip(im / np.maximum(A, .01)[..., None], 0, 255).astype(np.uint8); hi = lambda q: {dies[k]: round(float(v), 2) for k, v in enumerate(np.bincount(q.ravel(), minlength=len(dies) + 1)[1:] / q.size) if v > .02}; im_ = Image.fromarray(im)
     for j in range(G):
         for i in range(G):
@@ -190,6 +207,10 @@ def bloc(b):
             if fet[z].mean() < .985: continue
             if fi or z0 == 12: desa(z0, bx + i, by + j, im_.crop(q), hi(di[z]), 74 if z0 == 13 else 78)
             if z0 == 12: D_[f'12/{bx + i}/{by + j}'] = hi(di[z])
+    for j in range(len(nv) // S):
+        for i in range(len(nv) // S):
+            t = nv[j * S:j * S + S, i * S:i * S + S]
+            if t[..., 0].any(): x_, y_ = (bx >> z0 - 11) + i, (by >> z0 - 11) + j; os.makedirs(f'{OUT}/n/{x_}', exist_ok=True); Image.fromarray(t).save(f'{OUT}/n/{x_}/{y_}.webp', lossless=True, quality=60, method=4, xmp=json.dumps({'d': dies}, separators=(',', ':')).encode())
     if z0 == 13:   # el zoom 12 surt d'aquí mateix
         for j in (0, 1):
             for i in (0, 1):
