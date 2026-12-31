@@ -102,7 +102,7 @@ def main():
         q = [k for k in Q if bb[0] - .4 < lon(k[0] + .5, 10) < bb[2] + .4 and bb[1] - .4 < lat(k[1] + .5, 10) < bb[3] + .4]
         if q: xs, ys = [k[0] for k in q], [k[1] for k in q]; V.update(escenes([lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10)]))
     E = sorted(V.values(), key=lambda e: e['t'], reverse=True); vist = set(M.get('vistes', [])); nou = [e for e in E if e['id'] not in vist]; diu(len(E), 'imatges,', len(nou), 'de noves;', len(B), 'blocs')
-    if not nou and 'kv' in M: diu('no hi ha cap imatge nova'); open(OUT + '.igual', 'w').write('1'); return
+    if not nou and 'kv' in M and os.path.isdir(f'{OUT}/9'): diu('no hi ha cap imatge nova'); open(OUT + '.igual', 'w').write('1'); return
     # una graella de punts per saber quines imatges cobreixen què; cada punt sap de quin bloc és
     PX, PY, PB = [], [], []
     for k, (z, bx, by, _) in enumerate(B):
@@ -132,6 +132,7 @@ def main():
             if k % 25 == 24: diu(k + 1, 'blocs de', len(F))
     zooms(DT); NP = lots(Q); tria(Q)
     te = lambda z, x, y: os.path.exists(f'{OUT}/{z}/{x}/{y}.webp'); K = {f'{x}/{y}': sum((1 << (j * 2 + i)) * all(te(13, x * 8 + i * 4 + a, y * 8 + j * 4 + b) for a in range(4) for b in range(4)) for j in (0, 1) for i in (0, 1)) for x, y in Q if te(10, x, y)}
+    if K: lluny(K)
     if len(K) < .8 * len(Q): raise SystemExit(f'nomes {len(K)} quadres de {len(Q)}: no es publica')
     xs, ys = [k[0] for k in Q], [k[1] for k in Q]; n = sum(len(f) for _, _, f in os.walk(OUT))
     # de quan és cada quadre: l'app només torna a baixar els que han canviat
@@ -139,7 +140,7 @@ def main():
     for nom, (bb, *_) in ZONES.items():
         L = [f'{OUT}/{z}/{x_}/{y_}.webp' for x, y in Q if f'{x}/{y}' in K and bb[0] - .4 < lon(x + .5, 10) < bb[2] + .4 and bb[1] - .4 < lat(y + .5, 10) < bb[3] + .4 for z in range(10, 14) for x_ in range(x << z - 10, x + 1 << z - 10) for y_ in range(y << z - 10, y + 1 << z - 10)]; L = [os.path.getsize(p) for p in L if os.path.exists(p)]
         if L: ZB[nom] = [sum(L), len(L)]
-    json.dump({'v': ara, 'z': [10, 13], 'bb': [round(v, 4) for v in (lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10))], 't': E[0]['t'][:10], 'n': n, 'neu': 1, 'np': NP, 'zb': ZB, 'k': K, 'kv': KV}, open(f'{OUT}/estat.json', 'w'), separators=(',', ':'))
+    json.dump({'v': ara, 'z': [10, 13], 'l': LL, 'bb': [round(v, 4) for v in (lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10))], 't': E[0]['t'][:10], 'n': n, 'neu': 1, 'np': NP, 'zb': ZB, 'k': K, 'kv': KV}, open(f'{OUT}/estat.json', 'w'), separators=(',', ':'))
     json.dump({'vers': VERS, 'kv': KV, 'vistes': [e['id'] for e in E], 'q': {f'{x}/{y}': v for (x, y), v in Q.items()}}, open(MEMO, 'w'), separators=(',', ':')); diu('fet', len(K), 'quadres,', n, 'trossos,', round(pes_() / 1e6), 'MB')
 pes_ = lambda: sum(os.path.getsize(os.path.join(r, f)) for r, _, F in os.walk(OUT) for f in F)
 def tria(Q):
@@ -160,7 +161,7 @@ def lots(Q):
         if not I: continue
         t = json.dumps(I, separators=(',', ':')).encode(); open(f'{OUT}/n/{nom}.bin', 'wb').write(len(t).to_bytes(4, 'little') + t + b''.join(D_)); R[nom] = 4 + len(t) + o
     return R
-def desa(z, x, y, im, H, q): os.makedirs(f'{OUT}/{z}/{x}', exist_ok=True); im.save(f'{OUT}/{z}/{x}/{y}.webp', quality=q, method=4, xmp=json.dumps(H, separators=(',', ':')).encode())
+def desa(z, x, y, im, H, q): os.makedirs(f'{OUT}/{z}/{x}', exist_ok=True); im.save(f'{OUT}/{z}/{x}/{y}.webp', quality=q, method=4, exact=True, xmp=json.dumps(H, separators=(',', ':')).encode())
 def bloc(b):
     """un bloc de trossos: per a cada píxel, la imatge clara més nova"""
     G = 4; N = G * S; z0, bx, by, fi = b; n = 2 ** z0; es = 1 if z0 == 13 else 2; D_ = {}; im = np.zeros((N, N, 3), np.float32); A = np.zeros((N, N), np.float32); q = np.arange(0, N + 1, 64); lo = (bx + q / S) / n * 360 - 180; la = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (by + q / S) / n)))); LO, LA = np.meshgrid(lo, la); PO = {}; di = np.zeros((N, N), np.uint8); dies = []; r_ = 4 if z0 == 13 else 2; nv = np.zeros((N // r_, N // r_, 3), np.uint8)   # neu a uns 26 m: classe i dia
@@ -222,6 +223,27 @@ def bloc(b):
                 z = (slice(j * 1024, j * 1024 + 1024), slice(i * 1024, i * 1024 + 1024))
                 if fet[z].mean() >= .985: H = hi(di[z]); desa(12, bx // 2 + i, by // 2 + j, im_.crop((i * 1024, j * 1024, i * 1024 + 1024, j * 1024 + 1024)).resize((S, S), Image.LANCZOS), H, 78); D_[f'12/{bx // 2 + i}/{by // 2 + j}'] = H
     return D_
+LL = 6; FO = 32   # el zoom més allunyat, i la mida d'un quadre a la plantilla de transparència
+def lluny(K):
+    """la mateixa foto per veure-la de lluny: zooms 9 a 6. Fora dels quadres és transparent i la vora s'esvaeix, perquè no es vegi un tall"""
+    Q = {tuple(map(int, k.split('/'))) for k in K}; x0, y0 = min(q[0] for q in Q) - 2, min(q[1] for q in Q) - 2; x1, y1 = max(q[0] for q in Q) + 3, max(q[1] for q in Q) + 3; m = np.zeros(((y1 - y0) * FO, (x1 - x0) * FO), bool)
+    for x, y in Q: m[(y - y0) * FO:(y - y0 + 1) * FO, (x - x0) * FO:(x - x0 + 1) * FO] = True
+    a = np.clip((distance_transform_edt(m) - .5) / (FO * .4), 0, 1); a = uniform_filter(a * a * (3 - 2 * a), FO // 4) * m   # de 0 a la vora a 1 uns 11 km endins
+    for z in range(9, LL - 1, -1):
+        shutil.rmtree(f'{OUT}/{z}', ignore_errors=True)
+        for x, y in {(q[0] >> 10 - z, q[1] >> 10 - z) for q in Q}:
+            im = Image.new('RGB', (S * 2, S * 2)); H = {}; n = 0
+            for j in (0, 1):
+                for i in (0, 1):
+                    f = f'{OUT}/{z + 1}/{x * 2 + i}/{y * 2 + j}.webp'
+                    if not os.path.exists(f) or z == 9 and (x * 2 + i, y * 2 + j) not in Q: continue
+                    t = Image.open(f); im.paste(t.convert('RGB'), (i * S, j * S)); n += 1
+                    for d, v in json.loads(t.info['xmp']).items(): H[d] = H.get(d, 0) + v
+            if not n: continue
+            # la transparència es retalla de la plantilla, amb la mateixa escala a tots els zooms
+            u = 1 << 10 - z; cx = (np.arange(S) + .5) / S * u * FO + (x * u - x0) * FO - .5; cy = (np.arange(S) + .5) / S * u * FO + (y * u - y0) * FO - .5; A = map_coordinates(a, np.meshgrid(cy, cx, indexing='ij'), order=1, mode='constant')
+            im = im.resize((S, S), Image.LANCZOS); im.putalpha(Image.fromarray((A * 255).astype(np.uint8))); desa(z, x, y, im, {d: round(v / n, 2) for d, v in H.items() if v / n > .02}, 78)
+    diu('de lluny:', sum(len(f) for z in range(LL, 10) for _, _, f in os.walk(f'{OUT}/{z}')), 'trossos')
 def zooms(DT):
     for z in (11, 10):
         for x, y in {(int(k.split('/')[1]) // 2, int(k.split('/')[2]) // 2) for k in DT if k.startswith(f'{z + 1}/')}:
