@@ -102,7 +102,7 @@ def main():
         q = [k for k in Q if bb[0] - .4 < lon(k[0] + .5, 10) < bb[2] + .4 and bb[1] - .4 < lat(k[1] + .5, 10) < bb[3] + .4]
         if q: xs, ys = [k[0] for k in q], [k[1] for k in q]; V.update(escenes([lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10)]))
     E = sorted(V.values(), key=lambda e: e['t'], reverse=True); vist = set(M.get('vistes', [])); nou = [e for e in E if e['id'] not in vist]; diu(len(E), 'imatges,', len(nou), 'de noves;', len(B), 'blocs')
-    if not nou: diu('no hi ha cap imatge nova'); open(OUT + '.igual', 'w').write('1'); return
+    if not nou and 'kv' in M: diu('no hi ha cap imatge nova'); open(OUT + '.igual', 'w').write('1'); return
     # una graella de punts per saber quines imatges cobreixen què; cada punt sap de quin bloc és
     PX, PY, PB = [], [], []
     for k, (z, bx, by, _) in enumerate(B):

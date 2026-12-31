@@ -1,0 +1,2 @@
+# si dues execucions apunten una línia alhora, es queden totes dues
+historial.csv merge=union
