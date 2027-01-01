@@ -1,4 +1,4 @@
-"""Munta l'última foto sense núvols de Sentinel-2 del Pirineu, Catalunya i els Alps en trossets de mapa.
+"""Munta l'última foto sense núvols de Sentinel-2 del Pirineu, Catalunya, els Alps i la Selva Negra en trossets de mapa.
 Mateix mètode que fa el mòbil: tria, quadre a quadre de 10 km, la imatge clara més nova; el color surt de les bandes originals perquè la neu no es cremi.
 Cada dia només es refan els llocs on ha arribat una imatge nova i clara: la resta es queda com estava (carpeta OUT + memo.json)."""
 import json, math, os, sys, tempfile, time, urllib.request, datetime as D, concurrent.futures as cf, io, shutil
@@ -8,9 +8,11 @@ from rasterio.warp import transform as wt
 from rasterio.transform import from_origin
 from scipy.ndimage import uniform_filter, map_coordinates, distance_transform_edt
 from PIL import Image
-OUT = os.environ.get('OUT', 'site'); MEMO = os.environ.get('MEMO', 'memo.json'); S = 512; DIES = int(os.environ.get('DIES', 40)); FILS = int(os.environ.get('FILS', 4)); VERS = 3; TOPALL = 930e6
+OUT = os.environ.get('OUT', 'site'); MEMO = os.environ.get('MEMO', 'memo.json'); S = 512; DIES = int(os.environ.get('DIES', 40)); FILS = int(os.environ.get('FILS', 4)); VERS = 3; TOPALL = 940e6
 # nom: [oest, sud, est, nord], altitud mínima perquè un quadre hi sigui, altitud a partir de la qual hi ha el màxim detall (z13)
-ZONES = {'pirineu-catalunya': ([-1.75, 40.5, 3.3, 43.25], 2, -99), 'alps': ([5.2, 43.6, 16.4, 48.2], 700, 1500)}
+ZONES = {'pirineu-catalunya': ([-1.75, 40.5, 3.3, 43.25], 2, -99), 'alps': ([5.2, 43.6, 16.4, 49.0], 700, 1500)}
+# muntanyes baixes al nord dels Alps (Selva Negra, Vosges, Alb de Suàbia): [oest, sud, est, nord], altitud mínima i màxim detall. Van dins del paquet dels Alps
+BAIX = [6.6, 47.55, 9.8, 49.0], 450, 1000; PLA = 48.2; VZ = 2
 NOMES = [float(x) for x in os.environ['NOMES'].split(',')] if os.environ.get('NOMES') else None   # només una part (proves)
 STAC = 'https://earth-search.aws.element84.com/v1/search'; C = 10240; NC = 21
 ENV = dict(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', CPL_VSIL_CURL_ALLOWED_EXTENSIONS='.tif', GDAL_HTTP_MULTIPLEX='YES', GDAL_HTTP_MAX_RETRY=6, GDAL_HTTP_RETRY_DELAY=3, VSI_CACHE=True, GDAL_CACHEMAX=200)
@@ -48,7 +50,9 @@ def quadres():
         for x, y in K:
             m = M[x // 4, y // 4][y % 4 * 64:y % 4 * 64 + 64, x % 4 * 64:x % 4 * 64 + 64]; h = [float(np.percentile(m[j * 32:j * 32 + 32, i * 32:i * 32 + 32], 97)) for j in (0, 1) for i in (0, 1)]
             if lon(x, 10) > 8.6 and 43.5 < lat(y + .5, 10) < 45.35: continue   # Apenins i Croàcia
-            if max(h) >= mi: Q[x, y] = [round(v) if v >= fi else None for v in h]
+            b = BAIX[0][0] < lon(x + .5, 10) < BAIX[0][2] and BAIX[0][1] < lat(y + .5, 10) < BAIX[0][3]; mi_, fi_ = BAIX[1:] if b and mi > 100 else (mi, fi)
+            if not b and lat(y + 1, 10) > PLA: continue   # més amunt, la plana
+            if max(h) >= mi_: Q[x, y] = [round(v) if v >= fi_ else None for v in h]
     if NOMES: Q = {(x, y): v for (x, y), v in Q.items() if X(NOMES[0]) < x + .5 < X(NOMES[2]) and Y(NOMES[3]) < y + .5 < Y(NOMES[1])}
     return Q
 def banda(u, i=None, win=None):
@@ -94,7 +98,7 @@ def main():
     try: M = json.load(open(MEMO))
     except Exception: pass
     if M.get('vers') != VERS or '--tot' in sys.argv: M = {}; shutil.rmtree(OUT, ignore_errors=True)
-    os.makedirs(OUT, exist_ok=True); Q = {tuple(map(int, k.split('/'))): v for k, v in M['q'].items()} if M.get('q') else quadres(); diu(len(Q), 'quadres')
+    os.makedirs(OUT, exist_ok=True); Q = {tuple(map(int, k.split('/'))): v for k, v in M['q'].items()} if M.get('q') and M.get('vz') == VZ else quadres(); canvi = bool(M) and M.get('vz') != VZ; diu(len(Q), 'quadres')
     # blocs: 4 x 4 trossos de zoom 13 o, si cap quart no vol el màxim detall, de zoom 12
     B = [b for (x, y), h in sorted(Q.items(), key=lambda q: (q[0][1], q[0][0])) for b in ([(13, x * 8 + i * 4, y * 8 + j * 4, h[j * 2 + i] is not None) for j in (0, 1) for i in (0, 1)] if any(v is not None for v in h) else [(12, x * 4, y * 4, False)])]
     V = {}
@@ -102,7 +106,7 @@ def main():
         q = [k for k in Q if bb[0] - .4 < lon(k[0] + .5, 10) < bb[2] + .4 and bb[1] - .4 < lat(k[1] + .5, 10) < bb[3] + .4]
         if q: xs, ys = [k[0] for k in q], [k[1] for k in q]; V.update(escenes([lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10)]))
     E = sorted(V.values(), key=lambda e: e['t'], reverse=True); vist = set(M.get('vistes', [])); nou = [e for e in E if e['id'] not in vist]; diu(len(E), 'imatges,', len(nou), 'de noves;', len(B), 'blocs')
-    if not nou and 'kv' in M and os.path.isdir(f'{OUT}/9'): diu('no hi ha cap imatge nova'); open(OUT + '.igual', 'w').write('1'); return
+    if not nou and not canvi and 'kv' in M and os.path.isdir(f'{OUT}/9'): diu('no hi ha cap imatge nova'); open(OUT + '.igual', 'w').write('1'); return
     # una graella de punts per saber quines imatges cobreixen què; cada punt sap de quin bloc és
     PX, PY, PB = [], [], []
     for k, (z, bx, by, _) in enumerate(B):
@@ -141,11 +145,11 @@ def main():
         L = [f'{OUT}/{z}/{x_}/{y_}.webp' for x, y in Q if f'{x}/{y}' in K and bb[0] - .4 < lon(x + .5, 10) < bb[2] + .4 and bb[1] - .4 < lat(y + .5, 10) < bb[3] + .4 for z in range(10, 14) for x_ in range(x << z - 10, x + 1 << z - 10) for y_ in range(y << z - 10, y + 1 << z - 10)]; L = [os.path.getsize(p) for p in L if os.path.exists(p)]
         if L: ZB[nom] = [sum(L), len(L)]
     json.dump({'v': ara, 'z': [10, 13], 'l': LL, 'bb': [round(v, 4) for v in (lon(min(xs), 10), lat(max(ys) + 1, 10), lon(max(xs) + 1, 10), lat(min(ys), 10))], 't': E[0]['t'][:10], 'n': n, 'neu': 1, 'np': NP, 'zb': ZB, 'k': K, 'kv': KV}, open(f'{OUT}/estat.json', 'w'), separators=(',', ':'))
-    json.dump({'vers': VERS, 'kv': KV, 'vistes': [e['id'] for e in E], 'q': {f'{x}/{y}': v for (x, y), v in Q.items()}}, open(MEMO, 'w'), separators=(',', ':')); diu('fet', len(K), 'quadres,', n, 'trossos,', round(pes_() / 1e6), 'MB')
+    json.dump({'vers': VERS, 'vz': VZ, 'kv': KV, 'vistes': [e['id'] for e in E], 'q': {f'{x}/{y}': v for (x, y), v in Q.items()}}, open(MEMO, 'w'), separators=(',', ':')); diu('fet', len(K), 'quadres,', n, 'trossos,', round(pes_() / 1e6), 'MB')
 pes_ = lambda: sum(os.path.getsize(os.path.join(r, f)) for r, _, F in os.walk(OUT) for f in F)
 def tria(Q):
     """GitHub Pages admet 1 GB: si cal, marxa el màxim detall dels llocs més baixos dels Alps"""
-    m = pes_(); L = sorted((v, x * 8 + i % 2 * 4, y * 8 + i // 2 * 4) for (x, y), h in Q.items() if lat(y, 10) > 43.5 for i, v in enumerate(h) if v is not None)
+    m = pes_(); bx_ = lambda x, y: BAIX[0][0] < lon(x + .5, 10) < BAIX[0][2] and lat(y + .5, 10) > BAIX[0][1]; L = sorted((v + 900 * bx_(x, y), x * 8 + i % 2 * 4, y * 8 + i // 2 * 4) for (x, y), h in Q.items() if lat(y, 10) > 43.5 for i, v in enumerate(h) if v is not None)
     for _, bx, by in L:
         if m < TOPALL: break
         for f in (f'{OUT}/13/{bx + i}/{by + j}.webp' for i in range(4) for j in range(4)):

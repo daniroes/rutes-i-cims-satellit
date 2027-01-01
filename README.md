@@ -1,8 +1,8 @@
-# Satèl·lit recent: Pirineu, Catalunya i Alps
+# Satèl·lit recent: Pirineu, Catalunya, Alps i Selva Negra
 
 L'última foto sense núvols de cada racó, muntada cada dia per a [Rutes i cims](https://github.com/daniroes/rutes-i-cims).
 
-- Trossos de 512 px, zooms 10 a 13. Als Alps, el zoom 13 només hi és per sobre dels 1.500 m.
+- Trossos de 512 px, zooms 10 a 13. Als Alps, el zoom 13 només hi és per sobre dels 1.500 m; a la Selva Negra, els Vosges i l'Alb de Suàbia, dels 1.000 m.
 - `fes.py` tria, lloc a lloc, la imatge clara més nova dels últims 40 dies. Les dates van dins de cada tros (XMP).
 - `n/`: on hi ha neu, a uns 26 m, amb el dia de cada píxel (canal vermell: 1 sense neu, 2 neu; verd: posició a la llista de dies de l'XMP).
 - `n/<zona>.bin`: tota la neu d'una zona en un sol fitxer, per a l'app sense connexió.
