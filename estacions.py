@@ -82,7 +82,47 @@ def alemanya():
                 if float(r[i]) > -900: return [*s[:4], float(r[i]), D.datetime.strptime(r[1].strip() + '06', '%Y%m%d%H').replace(tzinfo=UTC)]
         except Exception: pass
     with cf.ThreadPoolExecutor(8) as ex: return [x for x in ex.map(un, S.values()) if x]
-FONTS = [('SLF', slf), ('Allaus Tirol', tirol), ('Meteocat', meteocat), ('Météo-France', franca), ('GeoSphere', austria), ('Meteotrentino', trentino), ('ARPA Lombardia', lombardia), ('ARSO', eslovenia), ('DWD', alemanya)]
+def tirolsud():
+    B = 'https://geoservices.buergernetz.bz.it/services/meteo/v1/'; S = {f['properties']['SCODE']: f['properties'] for f in J(B + 'stations')['features']}; O = []
+    for x in J(B + 'sensors'):
+        if x['TYPE'] != 'HS' or x.get('VALUE') is None or x['SCODE'] not in S: continue
+        c = S[x['SCODE']]; d, z = x['DATE'][:19], x['DATE'][19:]; O.append([c['NAME_D'].title(), c['LAT'], c['LONG'], c['ALT'], x['VALUE'], D.datetime.fromisoformat(d).replace(tzinfo=D.timezone(D.timedelta(hours=2 if z == 'CEST' else 1))).astimezone(UTC)])
+    return O
+MES = 'gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre'.split()
+def aosta():
+    """el Centro Funzionale només ho publica en PDF: una pàgina per estació, amb la taula de les últimes 24 h (hora, temperatura, neu). Hora local"""
+    try: import pypdf
+    except ImportError: subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'pypdf==5.9.0'], check=True); import pypdf
+    from zoneinfo import ZoneInfo
+    def zona(z):
+        O = []
+        for p in pypdf.PdfReader(io.BytesIO(g(f'https://cf.regione.vda.it/allegati/bollettini/dettaglio/nivometri_Zona_{z}.pdf', t=90))).pages:
+            t = p.extract_text(); c = re.search(r'latitudine\s*(\d+\.\d+);\s*longitudine\s*(\d+\.\d+)', t); q = re.search(r'Quota:\s*(\d+)', t); a = re.search(r'(\d{1,2}) (' + '|'.join(MES) + r') (\d{4}) - (\d\d):(\d\d)', t)
+            if not (c and q and a): continue
+            n = next((l.strip() for l in reversed(t[:q.start()].splitlines()) if l.strip() and ' - ' in l and not re.search(r'\d{4} - \d\d:', l)), '?'); fi = D.datetime(int(a[3]), MES.index(a[2]) + 1, int(a[1]), int(a[4]), int(a[5]))
+            L = re.findall(r'^\s*(\d\d) - (\d\d):(\d\d)[ ]+(-?[\d.]+)[ ]+(-?[\d.]+)\s*$', t, re.M)   # només les files amb temperatura i neu
+            if not L: continue
+            x = L[-1]; d = fi.replace(hour=int(x[1]), minute=int(x[2]))
+            if int(x[0]) != fi.day: d -= D.timedelta(days=1)
+            if d.day == int(x[0]): O.append([re.sub(r'^.* - ', '', n) if n.count(' - ') == 1 else n, float(c[1]), float(c[2]), float(q[1]), float(x[4]), d.replace(tzinfo=ZoneInfo('Europe/Rome')).astimezone(UTC)])
+        return O
+    return [x for z in 'ABCD' for x in zona(z)]
+# el butlletí d'allaus d'Andorra diu el gruix fora de pista de cada zona, al nord i al sud, a 1500, 2000 i 2500 m
+ZAND = {'nord': (42.612, 1.515), 'centre': (42.56, 1.60), 'sud': (42.475, 1.56)}
+def andorra():
+    t = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', g('https://www.meteo.ad/estatneu').decode('utf8', 'replace'))); d = re.search(r'Elaborat el (\d\d)/(\d\d)/(\d{4}) (\d\d):(\d\d)', t); t = t[t.index('fora de pista'):]; O = []
+    h = D.datetime(int(d[3]), int(d[2]), int(d[1]), 12, tzinfo=UTC)
+    for z, (la, lo) in ZAND.items():
+        m = re.search(r'Zona ' + z + r' Gruix neu Mantell Nival 1500m 2000m 2500m N \d+ m (\d+) cm (\d+) cm (\d+) cm S \d+ m (\d+) cm (\d+) cm (\d+) cm', t)
+        if m: v = [int(x) for x in m.groups()]; O += [[f'Andorra {z} {e} m', la + .0045 * k, lo, e, (v[k] + v[k + 3]) / 2, h] for k, e in ((1, 2000), (2, 2500))]
+    return O
+def aemet():
+    """les automàtiques de l'AEMET que mesuren neu (Aragó, Navarra, Cantàbria, Sistema Central). Cal una clau gratuïta, desada com a secret AEMET del repositori"""
+    u = J('https://opendata.aemet.es/opendata/api/observacion/convencional/todas?api_key=' + os.environ['AEMET'])['datos']; L = {}
+    for x in json.loads(g(u).decode('latin1')):
+        if x.get('nieve') is not None and (x['idema'] not in L or x['fint'] > L[x['idema']]['fint']): L[x['idema']] = x
+    return [[x['ubi'].title(), x['lat'], x['lon'], x['alt'], x['nieve'], iso(x['fint'] if '+' in x['fint'] or x['fint'].endswith('Z') else x['fint'] + 'Z')] for x in L.values()]
+FONTS = [('SLF', slf), ('Allaus Tirol', tirol), ('Meteocat', meteocat), ('Météo-France', franca), ('GeoSphere', austria), ('Meteotrentino', trentino), ('ARPA Lombardia', lombardia), ('ARSO', eslovenia), ('DWD', alemanya), ('Meteo Südtirol', tirolsud), ('CF Valle d’Aosta', aosta), ('Meteo.ad', andorra)] + ([('AEMET', aemet)] if os.environ.get('AEMET') else [])
 # ---- el model ----
 def ij(m, la, lo):
     la, lo = np.asarray(la) * rad, (np.asarray(lo) - m['l']) * rad; t = (90 - m['o']) * rad; x, y, z = np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)
@@ -141,6 +181,13 @@ def desa(OUT, diu=print):
     """OUT/estacions.json: [nom, lat, lon, alçada, cm mesurats, quant s'hi equivoca cada model (1 km, 5 km), hora, font]"""
     U, f, N = fes(diu); ok = neteja(U, f); r = lambda v: None if v != v else round(float(v)); S = list(N)
     L = [[x[0], round(x[1], 4), round(x[2], 4), round(x[3]), round(x[4]), r(x[4] - f['ch'][k]), r(x[4] - f['eu'][k]), int(x[5].timestamp() // 3600), S.index(x[6])] for k, x in enumerate(U) if ok[k] and (f['ch'][k] == f['ch'][k] or f['eu'][k] == f['eu'][k])]
+    # si una font avui no respon, es queda la seva última lectura fins que sigui massa vella
+    for u in (lambda: json.load(open(f'{OUT}/estacions.json')), lambda: J('https://daniroes.github.io/rutes-i-cims-satellit/estacions.json', n=1)):
+        try: V = u()
+        except Exception: continue
+        for n in S:
+            if not N[n] and n in V['f']: k = V['f'].index(n); L += [[*x[:8], S.index(n)] for x in V['s'] if x[8] == k and x[7] * 3600 > ARA.timestamp() - 84 * 3600]
+        break
     if len(L) < 150: raise RuntimeError(f'nomes {len(L)} estacions')
-    t = int(ARA.timestamp()); json.dump({'t': t, 'f': S, 'n': N, 's': L}, open(f'{OUT}/estacions.json', 'w'), ensure_ascii=False, separators=(',', ':')); diu('estacions:', len(L), 'de', len(U), N); return t
+    t = int(ARA.timestamp()); json.dump({'t': t, 'f': S, 'n': N, 's': L}, open(f'{OUT}/estacions.json', 'w'), ensure_ascii=False, separators=(',', ':')); diu('estacions:', len(L), 'de', len(U), N); return t, N
 if __name__ == '__main__': desa(sys.argv[1] if len(sys.argv) > 1 else '.')
