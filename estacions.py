@@ -44,6 +44,10 @@ def franca():
         for L in ex.map(dep, '01 04 05 06 26 38 73 74 25 39 68 88 90 09 11 31 64 65 66'.split()): O += L
     return O
 def austria():
+    O = austria_()
+    if len(O) < 50: time.sleep(150); O = max(O, austria_(), key=len)   # just quan toca la lectura nova, la majoria encara no hi són
+    return O
+def austria_():
     M = [s for s in J('https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min/metadata')['stations'] if s['is_active'] and s['lat'] < 48.3]; H = {s['id']: s for s in M}; O = []
     for i in range(0, len(M), 60):
         j = J('https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min?parameters=SCHNEE&output_format=geojson&station_ids=' + ','.join(s['id'] for s in M[i:i + 60])); t = iso(j['timestamps'][-1])
@@ -181,12 +185,12 @@ def desa(OUT, diu=print):
     """OUT/estacions.json: [nom, lat, lon, alçada, cm mesurats, quant s'hi equivoca cada model (1 km, 5 km), hora, font]"""
     U, f, N = fes(diu); ok = neteja(U, f); r = lambda v: None if v != v else round(float(v)); S = list(N)
     L = [[x[0], round(x[1], 4), round(x[2], 4), round(x[3]), round(x[4]), r(x[4] - f['ch'][k]), r(x[4] - f['eu'][k]), int(x[5].timestamp() // 3600), S.index(x[6])] for k, x in enumerate(U) if ok[k] and (f['ch'][k] == f['ch'][k] or f['eu'][k] == f['eu'][k])]
-    # si una font avui no respon, es queda la seva última lectura fins que sigui massa vella
+    # si una font avui no respon o en falten moltes, es queda la seva última lectura fins que sigui massa vella
     for u in (lambda: json.load(open(f'{OUT}/estacions.json')), lambda: J('https://daniroes.github.io/rutes-i-cims-satellit/estacions.json', n=1)):
         try: V = u()
         except Exception: continue
         for n in S:
-            if not N[n] and n in V['f']: k = V['f'].index(n); L += [[*x[:8], S.index(n)] for x in V['s'] if x[8] == k and x[7] * 3600 > ARA.timestamp() - 84 * 3600]
+            if n in V['f'] and N[n] < .6 * V['n'][n]: k, hi = V['f'].index(n), {(x[1], x[2]) for x in L}; L += [[*x[:8], S.index(n)] for x in V['s'] if x[8] == k and (x[1], x[2]) not in hi and x[7] * 3600 > ARA.timestamp() - 84 * 3600]
         break
     if len(L) < 150: raise RuntimeError(f'nomes {len(L)} estacions')
     t = int(ARA.timestamp()); json.dump({'t': t, 'f': S, 'n': N, 's': L}, open(f'{OUT}/estacions.json', 'w'), ensure_ascii=False, separators=(',', ':')); diu('estacions:', len(L), 'de', len(U), N); return t, N
