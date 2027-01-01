@@ -9,6 +9,15 @@ J = lambda u, **k: json.loads(g(u, **k)[0])
 def img(u, n=300):
     b, c = g(u)
     if 'image' not in c and b[:4] not in (b'\x89PNG', b'RIFF') and b[:2] != b'\xff\xd8' or len(b) < n: raise ValueError(f'no es una imatge: {c} {len(b)} B')
+def img1(u): img(u, 60)   # una capa a sobre del mapa pot venir buida
+def dades(u):
+    if len(g(u)[0]) < 20: raise ValueError('buit')
+def over(u):
+    err = None; q = urllib.parse.urlencode({'data': '[out:json][timeout:10];node(42.63,0.64,42.64,0.66)[natural=peak];out 1;'}).encode()
+    for v in (u, 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'):   # l'app també els prova per ordre
+        try: json.loads(g(v, dades=q)[0])['elements']; return
+        except Exception as e: err = e
+    raise err
 def te(*k):
     def f(u):
         j = J(u)
@@ -54,7 +63,10 @@ S = [
  ['bpa_fra', 'allaus', 'Météo-France', 'Butlletí de França', 1, HI, 'FR', bpa('FR')],
  ['bpa_sui', 'allaus', 'SLF', 'Butlletí de Suïssa', 1, HI, 'CH', bpa('CH')],
  ['bpa_tir', 'allaus', 'Avalanche.report', 'Butlletí del Tirol', 1, HI, 'AT-07', bpa('AT-07')],
- ['bpa_ita', 'allaus', 'AINEVA', 'Butlletí d’Itàlia', 0, HI, 'IT-34', bpa('IT-34')],
+ *[['bpa_' + k, 'allaus', n, 'Butlletí ' + q, i, HI, z, bpa(z)] for k, n, q, i, z in (
+  ('aran', 'Lauegi', 'd’Aran', 1, 'ES-CT-L'), ('esp', 'AEMET', 'del Pirineu espanyol', 0, 'ES'), ('str', 'Avalanche.report', 'del Tirol del Sud', 1, 'IT-32-BZ'), ('tre', 'Avalanche.report', 'del Trentino', 0, 'IT-32-TN'), ('fvg', 'Protezione Civile FVG', 'del Friül', 1, 'IT-36'), ('ita', 'AINEVA', 'del Vèneto', 0, 'IT-34'),
+  ('lom', 'AINEVA', 'de la Llombardia', 0, 'IT-25'), ('pie', 'AINEVA', 'del Piemont', 0, 'IT-21'), ('vda', 'AINEVA', 'de la Vall d’Aosta', 0, 'IT-23'), ('slo', 'ARSO', 'd’Eslovènia', 1, 'SI'), ('ktn', 'LWD Kärnten', 'de Caríntia', 0, 'AT-02'), ('sbg', 'LWZ Salzburg', 'de Salzburg', 0, 'AT-05'),
+  ('stm', 'LWD Steiermark', 'd’Estíria', 0, 'AT-06'), ('ooe', 'LWD Oberösterreich', 'de l’Alta Àustria', 0, 'AT-04'), ('noe', 'LWD Niederösterreich', 'de la Baixa Àustria', 0, 'AT-03'), ('vbg', 'LWD Vorarlberg', 'de Vorarlberg', 0, 'AT-08'), ('bay', 'LWD Bayern', 'de Baviera', 0, 'DE-BY'))],
  ['ofm', 'mapes', 'OpenFreeMap', 'El mapa de l’app', 1, '', 'https://tiles.openfreemap.org/planet', te('tiles')],
  ['relleu', 'mapes', 'Mapterhorn', 'Relleu, pendents i corbes', 1, '', t('https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', (12, 2066, 1511)), img],
  ['esri', 'mapes', 'Esri', 'Satèl·lit', 0, '', t('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'), img],
@@ -64,11 +76,25 @@ S = [
  ['ign', 'mapes', 'IGN', 'Mapa d’Espanya', 0, '', t(IGN), img],
  ['ignf', 'mapes', 'IGN France', 'Mapa de França', 0, '', t(GEO), img],
  ['swiss', 'mapes', 'swisstopo', 'Mapa de Suïssa', 0, '', t('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg', (13, 4268, 2888)), img],
+ ['osm', 'mapes', 'OpenStreetMap', 'Mapa OpenStreetMap', 0, '', t('https://tile.openstreetmap.org/{z}/{x}/{y}.png'), img],
+ ['osmus', 'mapes', 'OpenStreetMap US', 'Dificultat dels camins', 1, '', t('https://tiles.openstreetmap.us/vector/trails/{z}/{x}/{y}.mvt'), dades],
+ ['cyclosm', 'mapes', 'CyclOSM', 'Mapa de bici', 0, '', t('https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png'), img],
+ ['ttc', 'mapes', 'TopoTresC', 'Dificultat dels camins', 0, '', t('https://api.topotresc.com/tiles/{z}/{x}/{y}.png', (13, 4125, 3032)), img],
+ ['ohm', 'mapes', 'OpenHikingMap', 'Mapa de senders', 0, '', t('https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png'), img],
+ ['wrk', 'mapes', 'Wanderreitkarte', 'Mapa de senderisme', 0, '', t('https://topo.wanderreitkarte.de/topo/{z}/{x}/{y}.png'), img],
+ ['bkg', 'mapes', 'BKG TopPlusOpen', 'Mapa d’Alemanya', 0, '', t('https://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/web/default/WEBMERCATOR/{z}/{y}/{x}.png', (13, 4279, 2855)), img],
+ ['wmt', 'mapes', 'Waymarked Trails', 'Senders GR i PR', 0, '', t('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png'), img1],
+ ['ski', 'mapes', 'OpenSnowMap', 'Pistes d’esquí', 0, '', t('https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png', (13, 4118, 3026)), img1],
+ ['elev', 'mapes', 'Terrain Tiles · AWS', 'Relleu de reserva', 0, '', t('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png', (12, 2066, 1511)), img],
  ['mapes', 'mapes', 'Mapes del mes', 'Zones baixades al dia', 1, '', 'https://daniroes.github.io/rutes-i-cims-mapes/', None],
  ['brouter', 'rutes', 'BRouter', 'Dibuixar pels camins', 1, '', 'https://brouter.de/brouter?lonlats=0.6500,42.6690|0.6560,42.6640&profile=hiking-mountain&alternativeidx=0&format=geojson', te('features')],
+ ['valhalla', 'rutes', 'Valhalla · FOSSGIS', 'Camins, de reserva', 0, '', 'https://valhalla1.openstreetmap.de/status', te('version')],
+ ['overpass', 'rutes', 'Overpass', 'Cims, colls i refugis', 0, '', 'https://overpass-api.de/api/interpreter', over],
  ['cotxe', 'rutes', 'OSRM · FOSSGIS', 'Temps en cotxe', 0, '', 'https://routing.openstreetmap.de/routed-car/route/v1/driving/2.170,41.380;1.1000,42.1700?overview=false', te('routes')],
  ['cerca', 'rutes', 'Nominatim', 'Buscar llocs', 0, '', 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=Benasque', te(0)],
  ['c2c', 'rutes', 'Camptocamp', 'Gel, alpinisme i idees', 1, '', 'https://api.camptocamp.org/routes?limit=1', te('documents')],
+ ['altim', 'rutes', 'Altimetrías · APM', 'Ports de bici', 0, '', 'https://www.altimetrias.net/', text('(?i)altimetr')],
+ ['versions', 'rutes', 'GitHub', 'Versions de l’app', 1, '', 'https://daniroes.github.io/rutes-i-cims/versio.json', te('v')],
  ['refugis', 'rutes', 'refuges.info', 'Estat dels refugis', 0, '', 'https://www.refuges.info/api/point?id=153&format=geojson', te('features')],
 ]
 def mapes(u):
@@ -100,7 +126,7 @@ def desa(OUT, est=None, diu=print):
         x = {'k': k, 'g': gr, 'n': nom, 'p': per, 'i': imp, 'ok': v.get('ok', 0) if e else t0}
         if gr == 'estacions': x['c'] = (est or {}).get(nom, 0)
         if fora and e: x['o'] = 1   # fora de temporada: no és cap problema
-        elif e: x['f'] = v.get('f') or t0; x['e'] = e; x.update({'u': u} if u.startswith('http') and k not in ('copernicus', 'mapes') else {}); diu(f'salut: {nom} falla des de {D.datetime.fromtimestamp(x["f"], UTC):%d/%m %H:%M} ({e})')
+        elif e: x['f'] = v.get('f') or t0; x['e'] = e; x.update({'u': u} if u.startswith('http') and k not in ('copernicus', 'mapes', 'overpass') else {}); diu(f'salut: {nom} falla des de {D.datetime.fromtimestamp(x["f"], UTC):%d/%m %H:%M} ({e})')
         L.append(x)
     json.dump({'t': t0, 's': L}, open(f'{OUT}/salut.json', 'w'), ensure_ascii=False, separators=(',', ':')); diu('salut:', sum('f' not in x for x in L), 'de', len(L), 'fonts responen'); return L
 if __name__ == '__main__':
