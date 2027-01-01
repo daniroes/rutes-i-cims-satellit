@@ -6,7 +6,10 @@ L'última foto sense núvols de cada racó, muntada cada dia per a [Rutes i cims
 - `fes.py` tria, lloc a lloc, la imatge clara més nova dels últims 40 dies. Les dates van dins de cada tros (XMP).
 - `n/`: on hi ha neu, a uns 26 m, amb el dia de cada píxel (canal vermell: 1 sense neu, 2 neu; verd: posició a la llista de dies de l'XMP).
 - `n/<zona>.bin`: tota la neu d'una zona en un sol fitxer, per a l'app sense connexió.
+- `estacions.json`: la neu que mesuren unes 800 estacions i quant s'hi equivoca el model del temps (`estacions.py`). L'app ho fa servir per corregir el gruix.
 - GitHub Actions mira dos cops al dia si hi ha imatges noves, refà només els llocs que canvien i ho publica a GitHub Pages.
 - `historial.csv`: cada foto publicada.
+
+Neu mesurada: [WSL Institute for Snow and Avalanche Research SLF](https://www.slf.ch) (CC BY 4.0), [Météo-France](https://meteo.data.gouv.fr) (Licence Ouverte 2.0), Meteocat, [LWD Tirol](https://lawinen.report), [GeoSphere Austria](https://data.hub.geosphere.at) (CC BY 4.0), [Meteotrentino](https://www.meteotrentino.it), ARPA Lombardia, ARSO i [DWD](https://opendata.dwd.de) (CC BY 4.0). Model: MeteoSwiss i KNMI, via [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 
 Conté dades Copernicus Sentinel modificades. Imatges de [Earth Search](https://earth-search.aws.element84.com/v1) (Element 84) i AWS Open Data. Altituds: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).

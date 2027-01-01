@@ -259,6 +259,11 @@ def zooms(DT):
                     t = Image.open(f'{OUT}/{T[j][i]}.webp'); im.paste(t, (i * S, j * S))
                     for d, v in json.loads(t.info['xmp']).items(): H[d] = H.get(d, 0) + v / 4
             DT[f'{z}/{x}/{y}'] = H = {d: round(v, 2) for d, v in H.items() if v > .02}; desa(z, x, y, im.resize((S, S), Image.LANCZOS), H, 78)
+def neu():
+    """la neu que mesuren les estacions: canvia encara que no hi hagi cap foto nova. Si falla, la foto es publica igualment"""
+    try:
+        import estacions; t = estacions.desa(OUT, diu); E = json.load(open(f'{OUT}/estat.json')); E['est'] = t; json.dump(E, open(f'{OUT}/estat.json', 'w'), separators=(',', ':'))
+    except Exception as e: diu('estacions: no s\'han pogut actualitzar', type(e).__name__, str(e)[:120])
 if __name__ == '__main__':
-    main()
+    main(); neu()
     if not os.environ.get('TREBALL'): shutil.rmtree(DM, ignore_errors=True)
