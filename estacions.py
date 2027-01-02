@@ -72,6 +72,12 @@ def eslovenia():
     for m in ET.fromstring(g('https://meteo.arso.gov.si/uploads/probase/www/observ/surface/text/sl/observation_si_latest.xml')).iter('metData'):
         v = (m.findtext('snow') or '').strip()
         if re.fullmatch(r'\d+(\.\d+)?', v): O.append([m.findtext('domain_longTitle'), float(m.findtext('domain_lat')), float(m.findtext('domain_lon')), float(m.findtext('domain_altitude')), float(v), D.datetime.strptime(m.findtext('tsValid_issued_UTC'), '%d.%m.%Y %H:%M UTC').replace(tzinfo=UTC)])
+    def un(c):
+        try:
+            m = ET.fromstring(g(f'https://meteo.arso.gov.si/uploads/probase/www/observ/surface/text/sl/observationAms_{c}_latest.xml', n=2)).find('metData'); v = (m.findtext('snow') or '').strip()
+            if re.fullmatch(r'\d+(\.\d+)?', v): return [m.findtext('domain_longTitle'), float(m.findtext('domain_lat')), float(m.findtext('domain_lon')), float(m.findtext('domain_altitude')), float(v), D.datetime.strptime(m.findtext('tsValid_issued_UTC'), '%d.%m.%Y %H:%M UTC').replace(tzinfo=UTC)]
+        except Exception: pass
+    with cf.ThreadPoolExecutor(4) as ex: O += [x for x in ex.map(un, ('KREDA-ICA', 'KANIN', 'VOGEL', 'ZELENICA', 'VRSIC', 'KRVAVEC', 'ROGLA', 'BLEGOS', 'JEZERSKO', 'RATECE', 'KRN', 'SVISCAKI', 'NANOS', 'LISCA')) if x and x[0] not in {o[0] for o in O}]
     return O
 def alemanya():
     B = 'https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/daily/'; S = {}; vell = f'{ARA - D.timedelta(days=5):%Y%m%d}'
@@ -92,6 +98,33 @@ def tirolsud():
         if x['TYPE'] != 'HS' or x.get('VALUE') is None or x['SCODE'] not in S: continue
         c = S[x['SCODE']]; d, z = x['DATE'][:19], x['DATE'][19:]; O.append([c['NAME_D'].title(), c['LAT'], c['LONG'], c['ALT'], x['VALUE'], D.datetime.fromisoformat(d).replace(tzinfo=D.timezone(D.timedelta(hours=2 if z == 'CEST' else 1))).astimezone(UTC)])
     return O
+# ARPA Piemonte (CC BY 4.0): el gruix de cada matí, revisat per ells
+def piemont():
+    B = 'https://utility.arpa.piemonte.it/api_realtime/'; S = {s['station_code']: s for s in J(B + 'pie_anag')}; L = {}
+    for x in J(B + 'pie_neve'):
+        c = x['station_code']
+        if x['validated_snow_height'] is not None and c in S and (c not in L or x['date'] > L[c]['date']): L[c] = x
+    return [[S[c]['name'].title(), S[c]['lat'], S[c]['lng'], S[c]['quote'], x['validated_snow_height'], iso(x['date'])] for c, x in L.items()]
+# ARPAV (CC BY 4.0): un fitxer per estació, amb les últimes 48 hores. Hora solar tot l'any
+def veneto():
+    B = 'https://meteo.arpa.veneto.it/meteo/dati_meteo/xml/'
+    def un(s):
+        try:
+            for k in ET.fromstring(g(B + s.findtext('LINKSTAZ'), n=2)).iter('SENSORE'):
+                if k.findtext('TYPE') != 'LIVNEVE': continue
+                u = 100 if (k.findtext('UNITNM') or '').strip() == 'm' else 1; V = [(d.get('ISTANTE'), float(d.findtext('VM'))) for d in k.iter('DATI') if re.fullmatch(r'-?[\d.]+', (d.findtext('VM') or '').strip())]
+                if V: t, v = max(V); return [s.findtext('NOME').strip(), float(s.findtext('Y')), float(s.findtext('X')), float(s.findtext('QUOTA')), v * u, D.datetime.strptime(t[:12], '%Y%m%d%H%M').replace(tzinfo=D.timezone(D.timedelta(hours=1))).astimezone(UTC)]
+        except Exception: pass
+    with cf.ThreadPoolExecutor(4) as ex: return [x for x in ex.map(un, list(ET.fromstring(g(B + 'stazioni_neve.xml')).iter('STAZIONE'))) if x]
+# ARPA FVG i Protezione Civile (CC BY 4.0): un fitxer per estació. El lloc surt del seu mapa d'estacions
+XF = {'136': ['Sappada', 46.57, 12.7083, 1265], 'A204': ['Malga Rest', 46.3482, 12.7985, 1520], 'A226': ['Malga Valine', 46.2359, 12.6761, 1346], 'A409': ['Baldass', 46.2423, 12.573, 1817], 'A410': ['Casera Podestine', 46.2973, 12.6018, 1015], 'A411': ['Casera Pradut', 46.2558, 12.564, 1425], 'A414': ['Forcella Savalons', 46.3493, 12.4858, 1935], 'A416': ['Rifugio Pussa', 46.3452, 12.591, 925], 'A467': ['Pala Barzana', 46.196, 12.6591, 845], 'A601': ['Val Sughet', 46.1181, 12.5058, 1704], 'A603': ['Candaglia', 46.0641, 12.4429, 1258], 'B001': ['Erto e Casso', 46.2777, 12.3706, 851], 'B004': ['Rifugio Maniago', 46.3207, 12.3937, 1717], 'C032': ['Malga Chiampiuz', 46.3512, 12.679, 1710], 'C052': ['Sella Chianzutan', 46.3589, 12.9403, 954], 'C100': ['Sauris di Sopra', 46.4673, 12.682, 1414], 'C104': ['Casera Pieltinis', 46.4841, 12.723, 1742], 'C150': ['Forni Avoltri', 46.5867, 12.7738, 888], 'C156': ['Ravascletto', 46.5195, 12.9174, 913], 'C164': ['Stadio Biathlon Piani di Luzza', 46.5705, 12.7466, 1045], 'C206': ['Malga Plotta', 46.5943, 12.8998, 1983], 'C207': ['Pramosio', 46.5873, 13.0293, 1522], 'C208': ['Casera Zoufplan bassa', 46.5574, 12.9836, 1671], 'C211': ['Rifugio Tamai - Zoncolan', 46.5014, 12.9316, 1710], 'C236': ['Casera Del Mestri', 46.4813, 13.1412, 1515], 'C301': ['Val Ugovizza', 46.5432, 13.4749, 1146], 'C307': ['Malga Acomizza', 46.5482, 13.5154, 1729], 'C361': ['Sella di Sompdogna', 46.4622, 13.4485, 1392], 'C412': ['Livinal Lunc', 46.3751, 13.4697, 1837], 'C414': ['Sella Nevea', 46.3906, 13.476, 1174], 'C445': ['Bivacco Bianchi', 46.4562, 13.2487, 1685], 'CDP': ['Cave del Predil', 46.4371, 13.5677, 914], 'FSP': ['Forni di Sopra', 46.4098, 12.5937, 922], 'N108': ['Gran Monte', 46.2907, 13.3508, 1422], 'N417': ['Malghe Mersino - Matajur', 46.2123, 13.5243, 1479], 'PIA': ['Piancavallo', 46.1149, 12.5244, 1275], 'V005': ['Fusine Valico', 46.496, 13.6869, 849], 'V008': ['Passo Predil', 46.4188, 13.5738, 1148], 'V013': ['Fusine Alpe del Lago', 46.4668, 13.6621, 1007], 'ZON': ['Monte Zoncolan', 46.5024, 12.9263, 1750]}
+def friul():
+    def un(c):
+        try:
+            m = ET.fromstring(g(f'https://dev.meteo.fvg.it/xml/stazioni/{c}.xml', n=2)).find('meteo_data'); v = (m.findtext('hneve') or '').strip()
+            if re.fullmatch(r'-?\d+(\.\d+)?', v): return [*XF[c], float(v), D.datetime.strptime(m.findtext('observation_time').strip(), '%d/%m/%Y %H.%M UTC').replace(tzinfo=UTC)]
+        except Exception: pass
+    with cf.ThreadPoolExecutor(4) as ex: return [x for x in ex.map(un, XF) if x]
 MES = 'gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre'.split()
 def aosta():
     """el Centro Funzionale només ho publica en PDF: una pàgina per estació, amb la taula de les últimes 24 h (hora, temperatura, neu). Hora local"""
@@ -126,7 +159,7 @@ def aemet():
     for x in json.loads(g(u).decode('latin1')):
         if x.get('nieve') is not None and (x['idema'] not in L or x['fint'] > L[x['idema']]['fint']): L[x['idema']] = x
     return [[x['ubi'].title(), x['lat'], x['lon'], x['alt'], x['nieve'], iso(x['fint'] if '+' in x['fint'] or x['fint'].endswith('Z') else x['fint'] + 'Z')] for x in L.values()]
-FONTS = [('SLF', slf), ('Allaus Tirol', tirol), ('Meteocat', meteocat), ('Météo-France', franca), ('GeoSphere', austria), ('Meteotrentino', trentino), ('ARPA Lombardia', lombardia), ('ARSO', eslovenia), ('DWD', alemanya), ('Meteo Südtirol', tirolsud), ('CF Valle d’Aosta', aosta), ('Meteo.ad', andorra)] + ([('AEMET', aemet)] if os.environ.get('AEMET') else [])
+FONTS = [('SLF', slf), ('Allaus Tirol', tirol), ('Meteocat', meteocat), ('Météo-France', franca), ('GeoSphere', austria), ('Meteotrentino', trentino), ('ARPA Lombardia', lombardia), ('ARSO', eslovenia), ('DWD', alemanya), ('Meteo Südtirol', tirolsud), ('CF Valle d’Aosta', aosta), ('Meteo.ad', andorra), ('ARPA Piemonte', piemont), ('ARPAV', veneto), ('ARPA FVG', friul)] + ([('AEMET', aemet)] if os.environ.get('AEMET') else [])
 # ---- el model ----
 def ij(m, la, lo):
     la, lo = np.asarray(la) * rad, (np.asarray(lo) - m['l']) * rad; t = (90 - m['o']) * rad; x, y, z = np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)

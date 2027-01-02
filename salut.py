@@ -102,7 +102,7 @@ def mapes(u):
     d = (ARA.date() - D.date.fromisoformat(J(u + 'mapes.json')['data'])).days
     if d > 40: raise ValueError(f'fa {d} dies que no es refan')
 # quantes estacions en dona cada font, com a mínim, en un hivern normal
-MIN = {'SLF': 100, 'Allaus Tirol': 60, 'Meteocat': 8, 'Météo-France': 60, 'GeoSphere': 40, 'Meteotrentino': 10, 'ARPA Lombardia': 20, 'DWD': 60, 'Meteo Südtirol': 10, 'CF Valle d’Aosta': 12, 'Meteo.ad': 3}
+MIN = {'SLF': 100, 'Allaus Tirol': 60, 'Meteocat': 8, 'Météo-France': 60, 'GeoSphere': 40, 'Meteotrentino': 10, 'ARPA Lombardia': 20, 'DWD': 60, 'Meteo Südtirol': 10, 'CF Valle d’Aosta': 12, 'Meteo.ad': 3, 'ARPA Piemonte': 30, 'ARPAV': 15, 'ARPA FVG': 15, 'ARSO': 3}
 def mira(s):
     err = None
     for k in range(3):

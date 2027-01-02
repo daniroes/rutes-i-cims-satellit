@@ -1,6 +1,7 @@
 """Munta l'última foto sense núvols de Sentinel-2 del Pirineu, Catalunya, els Alps i la Selva Negra en trossets de mapa.
 Mateix mètode que fa el mòbil: tria, quadre a quadre de 10 km, la imatge clara més nova; el color surt de les bandes originals perquè la neu no es cremi.
-Cada dia només es refan els llocs on ha arribat una imatge nova i clara: la resta es queda com estava (carpeta OUT + memo.json)."""
+Cada dia només es refan els llocs on ha arribat una imatge nova i clara: la resta es queda com estava (carpeta OUT + memo.json).
+El gruix de neu es corregeix amb més de 1.000 estacions (estacions.py)."""
 import json, math, os, sys, tempfile, time, urllib.request, datetime as D, concurrent.futures as cf, io, shutil
 import numpy as np, rasterio
 from rasterio.windows import Window
