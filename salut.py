@@ -128,6 +128,14 @@ def desa(OUT, est=None, diu=print):
         if fora and e: x['o'] = 1   # fora de temporada: no és cap problema
         elif e: x['f'] = v.get('f') or t0; x['e'] = e; x.update({'u': u} if u.startswith('http') and k not in ('copernicus', 'mapes', 'overpass') else {}); diu(f'salut: {nom} falla des de {D.datetime.fromtimestamp(x["f"], UTC):%d/%m %H:%M} ({e})')
         L.append(x)
+    try:   # i el que es veu a l'app, és cert? Si no s'ha pogut mirar, queda el d'abans
+        import control; C = {x['k']: x for x in control.desa(diu)}; W = []
+        for k in ('v_cat', 'v_ara', 'v_pir', 'v_alp', 'v_neu', 'v_tem', 'v_sat', 'v_vol', 'v_app'):
+            x, v = C.get(k), V.get(k, {})
+            if x: x['t'] = t0; x['ok'] = v.get('ok', 0) if x.get('e') else t0; x.update({'f': v.get('f') or t0} if x.get('e') and not x.get('o') else {}); W.append(x)
+            elif k in V and t0 - v.get('t', 0) < 3 * 86400: W.append(v)
+        L = W + L
+    except Exception as e: diu('control: no s\'ha pogut fer', type(e).__name__, str(e)[:160]); L = [x for x in V.values() if x['k'].startswith('v_') and t0 - x.get('t', 0) < 3 * 86400] + L
     json.dump({'t': t0, 's': L}, open(f'{OUT}/salut.json', 'w'), ensure_ascii=False, separators=(',', ':')); diu('salut:', sum('f' not in x for x in L), 'de', len(L), 'fonts responen'); return L
 if __name__ == '__main__':
     o = sys.argv[1] if len(sys.argv) > 1 else '.'; est = None
