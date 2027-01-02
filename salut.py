@@ -27,7 +27,7 @@ def te(*k):
 def bpa(r):
     def f(u):
         d = ARA.date(); err = None
-        for k in (1, 0, -1):   # el de demà, el d'avui o el d'ahir
+        for k in (1, 0, -1, -2):   # el de demà, el d'avui o, si valen per més d'un dia, els d'abans
             q = f'{d + D.timedelta(days=k):%Y-%m-%d}'
             try:
                 if J(f'https://static.avalanche.report/eaws_bulletins/{q}/{q}-{r}.json')['bulletins']: return
